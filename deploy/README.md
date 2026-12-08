@@ -42,7 +42,7 @@ docker compose up -d auth
 
 ## Секреты
 
-- `.env` и `photo-advisor.env` в Git не попадают (`.gitignore`).
+- `.env`, `photo-advisor.env` и `cv-number-blur.env` в Git не попадают (`.gitignore`).
 - Для production храните значения в секрет-хранилище CI/сервера и генерируйте `.env` при деплое.
 - `photo-advisor.env` — на основе `.env.example` репозитория PhotoAdvisor (S3, SERVICE_TOKEN, Kafka).
   Модели для photo-advisor кладутся в volume `photo_advisor_models`.
