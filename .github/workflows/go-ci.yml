@@ -1,51 +1,80 @@
-
 name: Go CI
 
+# Reusable workflow: форматирование, линтеры, статический анализ, тесты, сборка.
 on:
   workflow_call:
     inputs:
       go-version:
-        description: "Go version"
-        required: false
+        description: "Версия Go (например 1.26)"
         type: string
         default: "1.26"
+      working-directory:
+        description: "Директория Go-модуля (где лежит go.mod)"
+        type: string
+        default: "."
+      golangci-lint-version:
+        description: "Версия golangci-lint v2 (например v2.6). latest = последняя v2"
+        type: string
+        default: "latest"
+      build-path:
+        description: "Что собирать (go build)"
+        type: string
+        default: "./..."
+      integration-test-command:
+        description: "Команда integration-тестов (пусто - пропустить)"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
 
 jobs:
-  test:
-    name: Test and Build
+  ci:
+    name: Go CI
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Setup Go
-        uses: actions/setup-go@v5
+      - uses: actions/setup-go@v5
         with:
           go-version: ${{ inputs.go-version }}
-          cache: true
+          cache-dependency-path: ${{ inputs.working-directory }}/go.sum
 
-      - name: Check formatting
+      - name: Format (gofmt)
         run: |
           files=$(gofmt -l .)
           if [ -n "$files" ]; then
-            echo "Files need formatting:"
-            echo "$files"
-            exit 1
+            echo "::error::Files need gofmt:"; echo "$files"; exit 1
           fi
 
       - name: Download dependencies
         run: go mod download
 
-      - name: Go Vet
+      - name: Static analysis (go vet)
         run: go vet ./...
 
-      - name: Run tests
-        run: go test -v -race -cover ./internal/...
+      # Action v8 нужен для golangci-lint v2 (v6 поддерживает только v1 и падает на "latest").
+      - name: Lint (golangci-lint)
+        uses: golangci/golangci-lint-action@v8
+        with:
+          version: ${{ inputs.golangci-lint-version }}
+          working-directory: ${{ inputs.working-directory }}
 
-      - name: Run lint
-        run: golangci-lint run -v --color=always ./internal/...
+      - name: Unit tests (only internal/...)
+        run: |
+          if [ -d internal ]; then
+            go test -race -cover ./internal/...
+          else
+            echo "No internal/ directory - tests skipped"
+          fi
+
+      - name: Integration tests
+        if: ${{ inputs.integration-test-command != '' }}
+        run: ${{ inputs.integration-test-command }}
 
       - name: Build
-        run: go build ./...
+        run: go build ${{ inputs.build-path }}

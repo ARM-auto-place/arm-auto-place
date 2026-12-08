@@ -1,42 +1,95 @@
-
 name: Python CI
 
 on:
   workflow_call:
     inputs:
       python-version:
-        required: false
         type: string
         default: "3.12"
+      working-directory:
+        type: string
+        default: "."
+      pre-install-command:
+        description: "Выполняется перед установкой (например, torch cpu)"
+        type: string
+        default: ""
+      install-command:
+        description: "Установка зависимостей"
+        type: string
+        default: 'python -m pip install -e ".[dev]"'
+      cache-dependency-path:
+        type: string
+        default: "**/requirements*.txt"
+      format-command:
+        description: "Проверка форматирования (пусто - пропустить)"
+        type: string
+        default: "python -m ruff format --check ."
+      lint-command:
+        type: string
+        default: "python -m ruff check ."
+      typecheck-command:
+        description: "Статический анализ, mypy и т.п. (пусто - пропустить)"
+        type: string
+        default: "python -m mypy ."
+      test-command:
+        type: string
+        default: "python -m pytest -q"
+      node-version:
+        description: "Нужен для Node-тестов (пусто - не ставить)"
+        type: string
+        default: ""
+      node-test-command:
+        type: string
+        default: ""
+
+permissions:
+  contents: read
 
 jobs:
-  test:
-    name: Python Tests
+  ci:
+    name: Python CI
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Setup Python
-        uses: actions/setup-python@v5
+      - uses: actions/setup-python@v5
         with:
           python-version: ${{ inputs.python-version }}
           cache: pip
+          cache-dependency-path: ${{ inputs.cache-dependency-path }}
+
+      - uses: actions/setup-node@v4
+        if: ${{ inputs.node-version != '' }}
+        with:
+          node-version: ${{ inputs.node-version }}
+
+      - name: Pre-install
+        if: ${{ inputs.pre-install-command != '' }}
+        run: ${{ inputs.pre-install-command }}
 
       - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install -e ".[dev]"
+        run: ${{ inputs.install-command }}
 
-      - name: Ruff
-        run: |
-          ruff check .
-          ruff format --check .
+      - name: Format
+        if: ${{ inputs.format-command != '' }}
+        run: ${{ inputs.format-command }}
 
-      - name: Mypy
-        run: mypy .
+      - name: Lint
+        if: ${{ inputs.lint-command != '' }}
+        run: ${{ inputs.lint-command }}
 
-      - name: Pytest
-        run: pytest -v --cov --cov-report=term-missing
+      - name: Static analysis
+        if: ${{ inputs.typecheck-command != '' }}
+        run: ${{ inputs.typecheck-command }}
+
+      - name: Tests
+        if: ${{ inputs.test-command != '' }}
+        run: ${{ inputs.test-command }}
+
+      - name: Node tests
+        if: ${{ inputs.node-test-command != '' }}
+        run: ${{ inputs.node-test-command }}

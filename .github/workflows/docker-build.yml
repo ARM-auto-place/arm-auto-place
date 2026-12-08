@@ -1,84 +1,81 @@
-name: Publish Docker image
+name: Docker Build & Push
 
+# Reusable workflow. Образ публикуется в GHCR ТОЛЬКО при создании Git-тега.
+# Тег образа == Git-тег:  v1.0.0 -> ghcr.io/arm-auto-place/<service>:v1.0.0
+# push: false - только проверка, что образ собирается (без входа в GHCR и без публикации).
 on:
-  push:
-    tags:
-      - 'v*'
+  workflow_call:
+    inputs:
+      service-name:
+        description: "Имя сервиса = имя образа в GHCR"
+        required: true
+        type: string
+      dockerfile:
+        type: string
+        default: "./Dockerfile"
+      context:
+        description: "Путь к директории сборки"
+        type: string
+        default: "."
+      platforms:
+        type: string
+        default: "linux/amd64"
+      build-args:
+        type: string
+        default: ""
+      push:
+        description: "Публиковать образ (только на теге). false - только сборка"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
 
 jobs:
-  build-and-push-image:
-    name: Push Docker image to ghcr
+  publish:
+    name: Build${{ inputs.push && ' and push' || '' }} ${{ inputs.service-name }}
+    # Публикация - только на теге. Сборка без публикации разрешена всегда.
+    if: ${{ github.ref_type == 'tag' || !inputs.push }}
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        service:
-          - name: access
-            dockerfile: ./back/access/Dockerfile
-            image: ghcr.io/mbatimel/amc-access
-          - name: admin
-            dockerfile: ./back/admin/Dockerfile
-            image: ghcr.io/mbatimel/amc-admin
-          - name: auth
-            dockerfile: ./back/auth/Dockerfile
-            image: ghcr.io/mbatimel/amc-auth
-          - name: chat
-            dockerfile: ./back/chat/Dockerfile
-            image: ghcr.io/mbatimel/amc-chat
-          - name: integrations
-            dockerfile: ./back/integrations/Dockerfile
-            image: ghcr.io/mbatimel/amc-onec-sync
-          - name: onec-orders-api
-            dockerfile: ./back/integrations/Dockerfile.onec-orders-api
-            image: ghcr.io/mbatimel/amc-onec-orders-api
-          - name: migrations
-            dockerfile: ./back/migrations/Dockerfile
-            image: ghcr.io/mbatimel/amc-migrations
-          - name: orders
-            dockerfile: ./back/orders/Dockerfile
-            image: ghcr.io/mbatimel/amc-orders
-          - name: products
-            dockerfile: ./back/products/Dockerfile
-            image: ghcr.io/mbatimel/amc-products
-          - name: users
-            dockerfile: ./back/users/Dockerfile
-            image: ghcr.io/mbatimel/amc-users
-          - name: front
-            dockerfile: ./front/Dockerfile
-            image: ghcr.io/mbatimel/amc-front
-          - name: admin-front
-            dockerfile: ./admin-front/Dockerfile
-            image: ghcr.io/mbatimel/amc-admin-front
+    timeout-minutes: 45
     permissions:
-      packages: write
       contents: read
-      attestations: write
-      id-token: write
+      packages: write
     steps:
-      - name: Check out the repo
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Log in to the Container registry
-        uses: docker/login-action@65b78e6e13532edd9afa3aa52ac7964289d1a9c1
+      - name: Validate tag
+        if: ${{ inputs.push }}
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          if [[ ! "$TAG" =~ ^v[0-9A-Za-z_.-]{1,127}$ ]]; then
+            echo "::error::Tag must look like v1.2.3"; exit 1
+          fi
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        if: ${{ inputs.push }}
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.AMC_MBATIMEL }}
 
-      - name: Extract metadata (tags, labels) for Docker
-        id: meta
-        uses: docker/metadata-action@9ec57ed1fcdbf14dcef7dfbe97b2010124a938b7
-        with:
-          images: ${{ matrix.service.image }}
-          tags: |
-            type=semver,pattern={{version}}
+      - name: Image name
+        id: img
+        env:
+          OWNER: ${{ github.repository_owner }}
+          SERVICE: ${{ inputs.service-name }}
+        run: echo "name=ghcr.io/${OWNER,,}/${SERVICE,,}" >> "$GITHUB_OUTPUT"
 
-      - name: Build and push Docker images
-        id: push
-        uses: docker/build-push-action@3b5e8027fcad23fda98b2e3ac259d8d67585f671
+      - uses: docker/build-push-action@v6
         with:
-          context: .
-          file: ${{ matrix.service.dockerfile }}
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
+          context: ${{ inputs.context }}
+          file: ${{ inputs.dockerfile }}
+          platforms: ${{ inputs.platforms }}
+          build-args: ${{ inputs.build-args }}
+          push: ${{ inputs.push }}
+          tags: ${{ steps.img.outputs.name }}:${{ inputs.push && github.ref_name || 'build-check' }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
