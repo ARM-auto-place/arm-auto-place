@@ -231,6 +231,63 @@ services:
       access:
         condition: service_healthy
 
+  users:
+    <<: *app-defaults
+    image: ghcr.io/arm-auto-place/users:${USERS_VERSION:?set USERS_VERSION in .env}
+    environment:
+      PG_ADDR: postgres-users:5432
+      PG_DB: ${USERS_PG_DB}
+      PG_USER: ${USERS_PG_USER}
+      PG_PASSWORD: ${USERS_PG_PASSWORD}
+      CARS_PG_ADDR: postgres-cars:5432
+      CARS_PG_DB: ${CARS_PG_DB}
+      CARS_PG_USER: ${CARS_PG_USER}
+      CARS_PG_PASSWORD: ${CARS_PG_PASSWORD}
+      ACCESS_ADDRES: http://access:9000
+      BIND_ADDR: ":8083"
+      BIND_HEALTH: ":9091"
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
+    ports:
+      - "127.0.0.1:${USERS_PORT:-8083}:8083"
+    depends_on:
+      migrate-users:
+        condition: service_completed_successfully
+      migrate-cars:
+        condition: service_completed_successfully
+      access:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:9091/health || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 10s
+
+  auto:
+    <<: *app-defaults
+    image: ghcr.io/arm-auto-place/auto:${AUTO_VERSION:?set AUTO_VERSION in .env}
+    environment:
+      PG_ADDR: postgres-cars:5432
+      PG_DB: ${CARS_PG_DB}
+      PG_USER: ${CARS_PG_USER}
+      PG_PASSWORD: ${CARS_PG_PASSWORD}
+      ACCESS_ADDRES: http://access:9000
+      BIND_ADDR: ":9000"
+      BIND_HEALTH: ":9091"
+    ports:
+      - "127.0.0.1:${AUTO_PORT:-8084}:9000"
+    depends_on:
+      migrate-cars:
+        condition: service_completed_successfully
+      access:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:9091/health || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 10s
+
   # ---------- Python-сервисы ----------
   assistant-bot:
     <<: *app-defaults
@@ -295,9 +352,8 @@ services:
       retries: 3
 
   # ---------- Пока без кода (репозитории-заготовки) ----------
-  # users, auto, admin, web_customer, web_dealer, web_admin, web_landing, web_packages:
-  # добавить по аналогии, когда появятся Dockerfile и CI
-  # (образ ghcr.io/arm-auto-place/<сервис>:${<СЕРВИС>_VERSION}).
+  # admin, web_customer, web_dealer, web_admin, web_landing, web_packages:
+  # добавить по аналогии, когда появятся исходники и команды запуска.
 
 volumes:
   postgres_users_data:

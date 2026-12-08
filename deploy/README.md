@@ -1,7 +1,7 @@
 # Запуск инфраструктуры ARM-auto-place
 
-Вся инфраструктура поднимается из этой директории одной командой из заранее
-опубликованных в GHCR образов (`ghcr.io/arm-auto-place/<сервис>:<git-тег>`).
+Вся инфраструктура поднимается из этой директории из опубликованных в GHCR
+образов (`ghcr.io/arm-auto-place/<сервис>:<git-тег>`).
 
 ## Первый запуск
 
@@ -18,7 +18,8 @@ docker compose ps                    # все healthcheck должны стат�
 ```
 
 Порядок старта обеспечивается `depends_on`: БД (healthy) → миграции
-(`service_completed_successfully`) → `access` (healthy) → `auth` / `chats`.
+(`service_completed_successfully`) → `access` (healthy) → `auth`, `chats`,
+`users` и `auto`.
 
 ## Версии сервисов
 
@@ -61,13 +62,15 @@ docker compose up -d auth
 | access | access | — (внутренний) |
 | auth | auth | 9000 |
 | chats | chats | 8086 |
+| users | users | 8083 |
+| auto | auto | 8084 |
 | assistant-bot | assistant_bot | 8000 |
 | photo-advisor | photoadvisor | 8001 |
 | cv-number-blur | cv-number-blur (worker, без HTTP) | — |
 | web-maintenance (profile `maintenance`) | web_maintenance | 8080 |
 
-`users`, `auto`, `admin`, `web_customer`, `web_dealer`, `web_admin`, `web_landing`, `web_packages` — репозитории-заготовки, будут добавлены
-после появления в них кода, Dockerfile и CI.
+`admin`, `web_customer`, `web_dealer`, `web_admin`, `web_landing`, `web_packages` —
+репозитории-заготовки; добавим их после появления исходников и команд запуска.
 
 ## CI/CD
 
