@@ -69,19 +69,19 @@ services:
       <<: *pg-healthcheck
     networks: [arm_net]
 
-  postgres-assistant:
-    image: pgvector/pgvector:${PGVECTOR_VERSION:-pg16}
-    restart: unless-stopped
-    environment:
-      POSTGRES_DB: ${ASSISTANT_PG_DB}
-      POSTGRES_USER: ${ASSISTANT_PG_USER}
-      POSTGRES_PASSWORD: ${ASSISTANT_PG_PASSWORD}
-    volumes:
-      - postgres_assistant_data:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${ASSISTANT_PG_USER} -d ${ASSISTANT_PG_DB}"]
-      <<: *pg-healthcheck
-    networks: [arm_net]
+  # postgres-assistant:
+  #   image: pgvector/pgvector:${PGVECTOR_VERSION:-pg16}
+  #   restart: unless-stopped
+  #   environment:
+  #     POSTGRES_DB: ${ASSISTANT_PG_DB}
+  #     POSTGRES_USER: ${ASSISTANT_PG_USER}
+  #     POSTGRES_PASSWORD: ${ASSISTANT_PG_PASSWORD}
+  #   volumes:
+  #     - postgres_assistant_data:/var/lib/postgresql/data
+  #   healthcheck:
+  #     test: ["CMD-SHELL", "pg_isready -U ${ASSISTANT_PG_USER} -d ${ASSISTANT_PG_DB}"]
+  #     <<: *pg-healthcheck
+  #   networks: [arm_net]
 
   redis:
     image: redis:${REDIS_VERSION:-7-alpine}
@@ -222,7 +222,7 @@ services:
       PG_PASSWORD: ${CHATS_PG_PASSWORD}
       BIND_ADDR: ":8086"
       ACCESS_URL: http://access:9000
-      ASSISTANT_URL: http://assistant-bot:8000/rpc
+      # ASSISTANT_URL: http://assistant-bot:8000/rpc
     ports:
       - "127.0.0.1:${CHATS_PORT:-8086}:8086"
     depends_on:
@@ -289,22 +289,22 @@ services:
       start_period: 10s
 
   # ---------- Python-сервисы ----------
-  assistant-bot:
-    <<: *app-defaults
-    image: ghcr.io/arm-auto-place/assistant_bot:${ASSISTANT_BOT_VERSION:?set ASSISTANT_BOT_VERSION in .env}
-    environment:
-      POSTGRES_HOST: postgres-assistant
-      POSTGRES_PORT: "5432"
-      POSTGRES_DB: ${ASSISTANT_PG_DB}
-      POSTGRES_USER: ${ASSISTANT_PG_USER}
-      POSTGRES_PASSWORD: ${ASSISTANT_PG_PASSWORD}
-      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
-      DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-flash}
-    ports:
-      - "127.0.0.1:${ASSISTANT_BOT_PORT:-8000}:8000"
-    depends_on:
-      postgres-assistant:
-        condition: service_healthy
+  # assistant-bot:
+  #   <<: *app-defaults
+  #   image: ghcr.io/arm-auto-place/assistant_bot:${ASSISTANT_BOT_VERSION:?set ASSISTANT_BOT_VERSION in .env}
+  #   environment:
+  #     POSTGRES_HOST: postgres-assistant
+  #     POSTGRES_PORT: "5432"
+  #     POSTGRES_DB: ${ASSISTANT_PG_DB}
+  #     POSTGRES_USER: ${ASSISTANT_PG_USER}
+  #     POSTGRES_PASSWORD: ${ASSISTANT_PG_PASSWORD}
+  #     DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+  #     DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-flash}
+  #   ports:
+  #     - "127.0.0.1:${ASSISTANT_BOT_PORT:-8000}:8000"
+  #   depends_on:
+  #     postgres-assistant:
+  #       condition: service_healthy
 
   photo-advisor:
     <<: *app-defaults
@@ -360,7 +360,7 @@ volumes:
   postgres_chats_data:
   postgres_cars_data:
   postgres_payments_data:
-  postgres_assistant_data:
+  # postgres_assistant_data:
   redis_data:
   photo_advisor_models:
   photo_advisor_state:
