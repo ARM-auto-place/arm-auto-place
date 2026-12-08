@@ -1,53 +1,90 @@
-
 name: Node.js CI
 
 on:
   workflow_call:
     inputs:
       node-version:
-        description: "Node.js version"
-        required: false
         type: string
         default: "22"
-
-      pnpm-version:
-        description: "pnpm version"
-        required: false
+      working-directory:
         type: string
-        default: "10"
+        default: "."
+      package-manager:
+        description: "npm | pnpm | yarn"
+        type: string
+        default: "npm"
+      pnpm-version:
+        description: "Версия pnpm. Оставьте пустой, если в package.json задан packageManager"
+        type: string
+        default: ""
+      format-command:
+        description: "Скрипт проверки форматирования (пусто - пропустить)"
+        type: string
+        default: ""
+      lint-command:
+        type: string
+        default: "lint --if-present"
+      typecheck-command:
+        description: "Скрипт статического анализа типов (пусто - пропустить)"
+        type: string
+        default: ""
+      test-command:
+        type: string
+        default: "test --if-present"
+      build-command:
+        type: string
+        default: "build --if-present"
+
+permissions:
+  contents: read
 
 jobs:
-  test:
-    name: React + TypeScript CI
+  ci:
+    name: Node.js CI
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+      # Если pnpm-version пустая, версия берётся из поля packageManager в package.json.
+      # Указывать обе сразу нельзя: action падает с "Multiple versions of pnpm specified".
+      - uses: pnpm/action-setup@v4
+        if: ${{ inputs.package-manager == 'pnpm' }}
         with:
           version: ${{ inputs.pnpm-version }}
+          package_json_file: ${{ inputs.working-directory }}/package.json
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      # Кэш привязан к lock-файлу выбранного менеджера пакетов.
+      - uses: actions/setup-node@v4
         with:
           node-version: ${{ inputs.node-version }}
-          cache: pnpm
+          cache: ${{ inputs.package-manager }}
+          cache-dependency-path: ${{ inputs.working-directory }}/${{ inputs.package-manager == 'pnpm' && 'pnpm-lock.yaml' || inputs.package-manager == 'yarn' && 'yarn.lock' || 'package-lock.json' }}
 
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+      - name: Install
+        run: |
+          case "${{ inputs.package-manager }}" in
+            pnpm) pnpm install --frozen-lockfile ;;
+            yarn) yarn install --frozen-lockfile ;;
+            *)    npm ci ;;
+          esac
 
-      - name: ESLint
-        run: pnpm lint --if-present
+      - name: Format
+        if: ${{ inputs.format-command != '' }}
+        run: ${{ inputs.package-manager }} run ${{ inputs.format-command }}
 
-      - name: TypeScript
-        run: pnpm exec tsc --noEmit
+      - name: Lint
+        run: ${{ inputs.package-manager }} run ${{ inputs.lint-command }}
+
+      - name: Static analysis (types)
+        if: ${{ inputs.typecheck-command != '' }}
+        run: ${{ inputs.package-manager }} run ${{ inputs.typecheck-command }}
 
       - name: Tests
-        run: pnpm test --if-present
+        run: ${{ inputs.package-manager }} run ${{ inputs.test-command }}
 
       - name: Build
-        run: pnpm build
+        run: ${{ inputs.package-manager }} run ${{ inputs.build-command }}
