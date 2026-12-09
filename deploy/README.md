@@ -21,6 +21,11 @@ docker compose ps                    # все healthcheck должны стат�
 (`service_completed_successfully`) → `access` (healthy) → `auth`, `chats`,
 `users` и `auto`.
 
+## Последующий запуск
+```bash
+set -a && source .env && set +a  
+docker compose up -d   или docker-compose up -d  
+```
 ## Версии сервисов
 
 Версия каждого сервиса — переменная `<SERVICE>_VERSION` в `.env`, равная Git-тегу
